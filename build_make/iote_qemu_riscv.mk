@@ -20,6 +20,7 @@ ASFLAGS := $(ARCHFLAGS) -ffreestanding \
 
 LFLAGS := $(ARCHFLAGS) -ffreestanding \
     -nostartfiles \
+    -Wl,--no-warn-rwx-segments \
     -O0 -g3 \
 
 LNKFILE := "../etc/linker/qemu_riscv/tkernel_map.ld"
