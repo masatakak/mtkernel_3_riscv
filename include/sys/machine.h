@@ -49,6 +49,13 @@
 
 #endif
 
+#ifdef _QEMU_RISCV32_
+#include "sysdepend/qemu_riscv/machine.h"
+
+#define Csym(sym) sym
+
+#endif
+
 /* ===== C compiler dependencies definitions ============================= */
 
 #ifdef __GNUC__

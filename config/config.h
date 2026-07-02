@@ -28,6 +28,7 @@
 //#define _IOTE_RX231_
 //#define _IOTE_STM32L4_
 //#define _IOTE_RZA2M_
+//#define _QEMU_RISCV32_		/* activated via -D$(TARGET) from build_make/makefile */
 
 /*---------------------------------------------------------------------- */
 /* SYSCONF : micro T-Kernel system configuration
@@ -147,7 +148,7 @@
 /* Use Physical timer.
  *  1: Valid  0: Invalid
  */
-#define USE_PTMR		(1)	/* Use Physical timer */
+#define USE_PTMR		(0)	/* Use Physical timer (not supported on QEMU RISC-V virt) */
 
 /*---------------------------------------------------------------------- */
 /* Use Sample device driver.
