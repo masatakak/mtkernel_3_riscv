@@ -13,7 +13,7 @@
 
 /*
  *	machine.h
- *	Machine type definition 
+ *	Machine type definition
  */
 
 #ifndef __SYS_MACHINE_H__
@@ -51,6 +51,13 @@
 
 #ifdef _QEMU_RISCV32_
 #include "sysdepend/qemu_riscv/machine.h"
+
+#define Csym(sym) sym
+
+#endif
+
+#ifdef _IOTE_SWC1_
+#include "sysdepend/iote_swc1/machine.h"
 
 #define Csym(sym) sym
 

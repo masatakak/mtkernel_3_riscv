@@ -29,6 +29,7 @@
 //#define _IOTE_STM32L4_
 //#define _IOTE_RZA2M_
 //#define _QEMU_RISCV32_		/* activated via -D$(TARGET) from build_make/makefile */
+//#define _IOTE_SWC1_
 
 /*---------------------------------------------------------------------- */
 /* SYSCONF : micro T-Kernel system configuration

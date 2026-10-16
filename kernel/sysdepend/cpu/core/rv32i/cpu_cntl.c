@@ -1,0 +1,150 @@
+/*
+ *----------------------------------------------------------------------
+ *    micro T-Kernel 3.00.07
+ *
+ *    Copyright (C) 2006-2024 by Ken Sakamura.
+ *    This software is distributed under the T-License 2.2.
+ *----------------------------------------------------------------------
+ */
+
+#include <sys/machine.h>
+#ifdef CPU_CORE_RV32I
+
+/*
+ *	cpu_cntl.c (RV32I)
+ *	CPU-dependent control
+ *
+ *	Dispatch trigger: write 1 to CLINT_MSIP (machine software interrupt).
+ *	This is equivalent to ARM Cortex-M PendSV.
+ */
+
+#include "kernel.h"
+#include "../../../sysdepend.h"
+#include "cpu_task.h"
+
+/* Temporary stack used by dispatcher when no task runs */
+Noinit(EXPORT UB knl_tmp_stack[TMP_STACK_SIZE]);
+
+/* Task-independent (ISR) nesting counter */
+EXPORT W knl_taskindp = 0;
+
+/* -------------------------------------------------------------------- */
+/*
+ * Set task register contents (tk_set_reg)
+ *
+ * Context frame: frame[0]=mepc, frame[1]=x1, frame[2..30]=x3..x31
+ *   T_REGS.r[0]=x1, r[1]=x3, ..., r[29]=x31
+ */
+EXPORT void knl_set_reg( TCB *tcb, CONST T_REGS *regs, CONST T_EIT *eit, CONST T_CREGS *cregs )
+{
+	SStackFrame	*ssp;
+	INT		i;
+
+	ssp = (SStackFrame *)((cregs != NULL) ? cregs->ssp : tcb->tskctxb.ssp);
+
+	if (regs != NULL) {
+		ssp->frame[1] = regs->r[0];		/* x1 */
+		for (i = 1; i < 30; i++) {
+			ssp->frame[i + 1] = regs->r[i];/* x3..x31 */
+		}
+	}
+
+	if (eit != NULL) {
+		ssp->frame[FRAME_mepc] = (UW)eit->pc;
+	}
+
+	if (cregs != NULL) {
+		tcb->tskctxb.ssp = cregs->ssp;
+	}
+}
+
+/* -------------------------------------------------------------------- */
+/*
+ * Get task register contents (tk_get_reg)
+ */
+EXPORT void knl_get_reg( TCB *tcb, T_REGS *regs, T_EIT *eit, T_CREGS *cregs )
+{
+	SStackFrame	*ssp;
+	INT		i;
+
+	ssp = (SStackFrame *)tcb->tskctxb.ssp;
+
+	if (regs != NULL) {
+		regs->r[0] = ssp->frame[1];		/* x1 */
+		for (i = 1; i < 30; i++) {
+			regs->r[i] = ssp->frame[i + 1];/* x3..x31 */
+		}
+	}
+
+	if (eit != NULL) {
+		eit->pc       = (void *)ssp->frame[FRAME_mepc];
+		eit->mstatus  = 0;
+		eit->taskmode = 0;
+	}
+
+	if (cregs != NULL) {
+		cregs->ssp = tcb->tskctxb.ssp;
+	}
+}
+
+/* -------------------------------------------------------------------- */
+/*
+ * Trigger dispatch.
+ *
+ * QEMU / CLINT: Write 1 to CLINT MSIP.  The machine software interrupt
+ *   fires immediately when MIE=1 (task context), or stays pending until
+ *   mret when MIE=0 (ISR context).  ISR wrappers in reset_hdl.S clear
+ *   MSIP and handle dispatch inline, so the deferred firing never occurs.
+ *
+ * SWC1 (no CLINT): Use ecall (M-mode environment call), which is a
+ *   synchronous exception that fires regardless of MIE.
+ *   - From task context: fires immediately → dispatch handler takes over.
+ *   - From ISR context: ecall would nest inside the ISR, so we do nothing
+ *     here; the ISR wrapper already performs an inline dispatch check after
+ *     the C handler returns (see _timer_entry / _ext_int_entry in reset_hdl.S).
+ */
+/* SWC1: assembly dispatch helpers defined in dispatch.S */
+#ifdef IOTE_SWC1
+IMPORT void knl_swc1_force_dispatch(void);
+IMPORT void knl_swc1_dispatch_asm(void);
+#endif
+
+EXPORT void knl_dispatch(void)
+{
+#ifdef IOTE_SWC1
+	if (knl_taskindp == 0) {
+		/* SWC1: ecall only traps when MIE=1 (non-standard behaviour).
+		 * Tasks normally run with MIE=1, but set it explicitly to be safe. */
+		Asm("csrsi mstatus, 8");	/* MIE=1 */
+		Asm("ecall");
+	}
+	/* ISR context: inline dispatch in the timer ISR wrapper handles this. */
+#else
+	out_w(CLINT_MSIP, 1);
+#endif
+}
+
+/* -------------------------------------------------------------------- */
+/*
+ * Force dispatch: mark no current task and trigger dispatch.
+ * Called during kernel startup and when the running task terminates.
+ * Always invoked from task (non-ISR) context.
+ */
+EXPORT void knl_force_dispatch(void)
+{
+	knl_dispatch_disabled = DDS_DISABLE_IMPLICIT;
+	knl_ctxtsk = NULL;
+#ifdef IOTE_SWC1
+	/* SWC1: ecall only traps when MIE=1. Set MIE=1 before ecall.
+	 * The dispatch handler re-enables interrupts via MSTATUS_MRET on mret. */
+	Asm("csrsi mstatus, 8");	/* MIE=1 */
+	Asm("ecall");
+	for (;;) Asm("wfi");	/* unreachable */
+#else
+	out_w(CLINT_MSIP, 1);
+	/* Enable interrupts so the pending MSIP can fire */
+	Asm("csrsi mstatus, 8");
+#endif
+}
+
+#endif /* CPU_CORE_RV32I */

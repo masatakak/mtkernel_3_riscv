@@ -1,0 +1,19 @@
+/*
+ *----------------------------------------------------------------------
+ *    micro T-Kernel 3.00.07
+ *
+ *    Copyright (C) 2006-2024 by Ken Sakamura.
+ *    This software is distributed under the T-License 2.2.
+ *----------------------------------------------------------------------
+ */
+
+/*
+ *	cpu_task.h (SWC1 board) — pass-through to rv32i core
+ */
+
+#ifndef _SYSDEPEND_TARGET_CPU_TASK_
+#define _SYSDEPEND_TARGET_CPU_TASK_
+
+#include "../cpu/core/rv32i/cpu_task.h"
+
+#endif /* _SYSDEPEND_TARGET_CPU_TASK_ */

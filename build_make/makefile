@@ -10,7 +10,8 @@ EXE_FILE := mtkernel_3
 #TARGET := _IOTE_RX231_
 #TARGET := _IOTE_STM32L4_
 #TARGET := _IOTE_RZA2M_
-TARGET := _QEMU_RISCV32_
+#TARGET := _QEMU_RISCV32_
+TARGET := _IOTE_SWC1_
 
 RM := rm -rf
 
@@ -42,6 +43,9 @@ include iote_rza2m.mk
 endif
 ifeq ($(TARGET), _QEMU_RISCV32_)
 include iote_qemu_riscv.mk
+endif
+ifeq ($(TARGET), _IOTE_SWC1_)
+include iote_swc1.mk
 endif
 
 -include mtkernel_3/app_sample/subdir.mk

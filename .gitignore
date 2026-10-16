@@ -3,8 +3,11 @@
 *.d
 *.elf
 *.map
+*.hex
+*.lis
 
 # Editor / OS junk
 *.swp
 *~
 .DS_Store
+.vscode
