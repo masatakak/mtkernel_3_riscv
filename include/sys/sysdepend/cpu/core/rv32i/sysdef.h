@@ -97,6 +97,8 @@
 /* ====================== Interrupt vectors =========================== */
 #define N_SYSVEC		12		/* RISC-V trap causes 0-11 */
 #define N_INTVEC		128		/* PLIC external interrupt sources */
+#define INTNO_SYSTIM		0x80000007	/* td_hok_int dintno of the system
+						   timer (its mcause value) */
 
 /* ====================== System stack sizes ========================== */
 #define MIN_SYS_STACK_SIZE	256

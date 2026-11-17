@@ -32,6 +32,7 @@
 
 #define _in_asm_source_
 #include <sys/machine.h>
+#include <config.h>
 #include <sys/sysdef.h>
 #include "offset.h"
 
@@ -260,6 +261,31 @@ _timer_entry_saved:
 	beq	t2, t3, _timer_ret
 	beqz	t3, _timer_ret
 
+#if USE_DBGSPT
+	/* Switch with td_hok_dsp hooks (cpu_cntl.c), done in the same order
+	 * as dispatch.S so td_ref_tsk()/td_ref_sys() inside a hook see a
+	 * consistent state: stop runs with ctxtsk = NULL, exec with
+	 * ctxtsk = new task. Both run on the interrupted task's stack.
+	 * s1/s2 are free here: SAVE_CTX saved them and RESTORE_CTX reloads
+	 * them from the new task's frame. */
+	la	t0, knl_hook_dsp_on
+	lw	t0, 0(t0)
+	beqz	t0, .Ltimer_nohook
+	mv	s1, t2				/* s1 = old TCB */
+	mv	s2, t3				/* s2 = new TCB */
+	sw	sp, TCB_tskctxb + CTXB_ssp(s1)
+	sw	zero, 0(t1)			/* ctxtsk = NULL */
+	mv	a0, s1
+	call	knl_hook_dsp_stop
+	la	t1, knl_ctxtsk
+	sw	s2, 0(t1)			/* ctxtsk = schedtsk */
+	mv	a0, s2
+	call	knl_hook_dsp_exec
+	lw	sp, TCB_tskctxb + CTXB_ssp(s2)
+	j	_timer_ret
+.Ltimer_nohook:
+#endif
+
 	sw	sp, TCB_tskctxb + CTXB_ssp(t2)
 	sw	t3, 0(t1)
 	lw	sp, TCB_tskctxb + CTXB_ssp(t3)
@@ -304,6 +330,31 @@ _ext_entry_saved:
 	beq	t2, t3, _ext_ret
 	beqz	t3, _ext_ret
 
+#if USE_DBGSPT
+	/* Switch with td_hok_dsp hooks (cpu_cntl.c), done in the same order
+	 * as dispatch.S so td_ref_tsk()/td_ref_sys() inside a hook see a
+	 * consistent state: stop runs with ctxtsk = NULL, exec with
+	 * ctxtsk = new task. Both run on the interrupted task's stack.
+	 * s1/s2 are free here: SAVE_CTX saved them and RESTORE_CTX reloads
+	 * them from the new task's frame. */
+	la	t0, knl_hook_dsp_on
+	lw	t0, 0(t0)
+	beqz	t0, .Lext_nohook
+	mv	s1, t2				/* s1 = old TCB */
+	mv	s2, t3				/* s2 = new TCB */
+	sw	sp, TCB_tskctxb + CTXB_ssp(s1)
+	sw	zero, 0(t1)			/* ctxtsk = NULL */
+	mv	a0, s1
+	call	knl_hook_dsp_stop
+	la	t1, knl_ctxtsk
+	sw	s2, 0(t1)			/* ctxtsk = schedtsk */
+	mv	a0, s2
+	call	knl_hook_dsp_exec
+	lw	sp, TCB_tskctxb + CTXB_ssp(s2)
+	j	_ext_ret
+.Lext_nohook:
+#endif
+
 	sw	sp, TCB_tskctxb + CTXB_ssp(t2)
 	sw	t3, 0(t1)
 	lw	sp, TCB_tskctxb + CTXB_ssp(t3)
@@ -345,14 +396,7 @@ _exception_handler:
 	li	t1, 0x8000000B
 	beq	t0, t1, _ext_entry_saved
 
-	/* Unknown trap:
-	 *   Save mcause → 0x000FF000 (near top of 1 MB, read with 'm 000ff000')
-	 *   Save mepc   → 0x000FF004
-	 * then halt. */
-	lui	t1, 0x000FF		/* t1 = 0x000FF000 */
-	sw	t0, 0(t1)		/* [0x000FF000] = mcause */
-	lw	t2, CTX_mepc(sp)
-	sw	t2, 4(t1)		/* [0x000FF004] = mepc */
+	/* Unknown trap: call Default_Handler. */
 	call	Default_Handler
 	RESTORE_CTX
 	addi	sp, sp, CTX_SIZE

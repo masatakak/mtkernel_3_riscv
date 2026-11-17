@@ -29,6 +29,10 @@ LFLAGS := \
     -nostartfiles \
     -O0 -g3 \
 
+# td_hok_svc: route each tk_xxx call listed in svc_hook.S to its wrapper
+LFLAGS += $(shell sed -n 's/^[[:space:]]*SVC_HOOK[[:space:]]\{1,\}\([a-z0-9_]\{1,\}\).*/-Wl,--wrap=\1/p' \
+            ../kernel/sysdepend/cpu/core/rv32i/svc_hook.S)
+
 LNKFILE := "../etc/linker/iote_swc1/tkernel_map.ld"
 
 include mtkernel_3/lib/libtm/sysdepend/iote_swc1/subdir.mk

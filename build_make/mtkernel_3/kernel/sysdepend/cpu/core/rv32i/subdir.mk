@@ -4,18 +4,21 @@
 
 S_UPPER_SRCS += \
 ../mtkernel_3/kernel/sysdepend/cpu/core/rv32i/dispatch.S \
-../mtkernel_3/kernel/sysdepend/cpu/core/rv32i/reset_hdl.S
+../mtkernel_3/kernel/sysdepend/cpu/core/rv32i/reset_hdl.S \
+../mtkernel_3/kernel/sysdepend/cpu/core/rv32i/svc_hook.S
 
 OBJS += \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/dispatch.o \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/reset_hdl.o \
+./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/svc_hook.o \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/cpu_cntl.o \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/interrupt.o \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/exc_hdr.o
 
 S_UPPER_DEPS += \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/dispatch.d \
-./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/reset_hdl.d
+./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/reset_hdl.d \
+./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/svc_hook.d
 
 C_DEPS += \
 ./mtkernel_3/kernel/sysdepend/cpu/core/rv32i/cpu_cntl.d \

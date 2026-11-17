@@ -36,6 +36,54 @@ Noinit(LOCAL FP knl_inthdr_tbl[N_INTVEC]);
 EXPORT UW exchdr_tbl[N_SYSVEC + N_INTVEC] __attribute__((section(".data_vector")));
 #endif
 
+#if USE_DBGSPT
+/* -------------------------------------------------------------------- */
+/*
+ * Interrupt handler hook (td_hok_int)
+ *
+ *   void enter( UINT dintno );   before the handler
+ *   void leave( UINT dintno );   after the handler
+ *
+ * dintno is the PLIC IRQ number (as given to tk_def_int) for an external
+ * interrupt handler, or INTNO_SYSTIM for the system timer handler.
+ * The hooks run in the interrupt handler context: interrupts disabled
+ * (MIE=0), task-independent part, on the interrupted task's stack.
+ * They must not call any system call.
+ */
+LOCAL FP knl_hook_int_enterfn = NULL;
+LOCAL FP knl_hook_int_leavefn = NULL;
+
+#define HOOK_INT_ENTER(dintno) \
+	if ( knl_hook_int_enterfn != NULL ) { \
+		((void (*)(UINT))knl_hook_int_enterfn)(dintno); \
+	}
+#define HOOK_INT_LEAVE(dintno) \
+	if ( knl_hook_int_leavefn != NULL ) { \
+		((void (*)(UINT))knl_hook_int_leavefn)(dintno); \
+	}
+
+/*
+ * Set (hint != NULL) or cancel (hint == NULL) the interrupt handler hook
+ */
+SYSCALL ER td_hok_int( CONST TD_HINT *hint )
+{
+	BEGIN_DISABLE_INTERRUPT;
+	if ( hint == NULL ) {
+		knl_hook_int_enterfn = NULL;
+		knl_hook_int_leavefn = NULL;
+	} else {
+		knl_hook_int_enterfn = hint->enter;
+		knl_hook_int_leavefn = hint->leave;
+	}
+	END_DISABLE_INTERRUPT;
+
+	return E_OK;
+}
+#else
+#define HOOK_INT_ENTER(dintno)
+#define HOOK_INT_LEAVE(dintno)
+#endif /* USE_DBGSPT */
+
 /* -------------------------------------------------------------------- */
 /*
  * System timer interrupt handler (C level)
@@ -43,11 +91,13 @@ EXPORT UW exchdr_tbl[N_SYSVEC + N_INTVEC] __attribute__((section(".data_vector")
  */
 EXPORT void knl_systim_inthdr(void)
 {
-	tm_printf((UB *)"[T]");
+	//tm_printf((UB *)"[T]");
 
 	ENTER_TASK_INDEPENDENT;
 
+	HOOK_INT_ENTER(INTNO_SYSTIM);
 	knl_timer_handler();
+	HOOK_INT_LEAVE(INTNO_SYSTIM);
 
 	LEAVE_TASK_INDEPENDENT;
 }
@@ -73,7 +123,9 @@ EXPORT void knl_hll_inthdr(void)
 	if (irq != 0 && irq < N_INTVEC) {
 		inthdr = knl_inthdr_tbl[irq];
 		if (inthdr != NULL) {
+			HOOK_INT_ENTER(irq);
 			(*inthdr)((INT)irq);
+			HOOK_INT_LEAVE(irq);
 		}
 		/* Complete the interrupt */
 		out_w(PLIC_CLAIM(PLIC_CTX_M), irq);
@@ -88,6 +140,19 @@ EXPORT void knl_hll_inthdr(void)
  */
 EXPORT void Default_Handler(void)
 {
+	uint32_t mstatus, mcause, mepc, mtval;
+
+	__asm__ volatile("csrr %0, mstatus" : "=r"(mstatus));
+	__asm__ volatile("csrr %0, mcause" : "=r"(mcause));
+	__asm__ volatile("csrr %0, mepc" : "=r"(mepc));
+	__asm__ volatile("csrr %0, mtval" : "=r"(mtval));
+
+	tm_printf("*** Unhandled exception! ***\n");
+	tm_printf("mstatus: %08x\n", mstatus);
+	tm_printf("mcause : %08x\n", mcause);
+	tm_printf("mepc   : %08x\n", mepc);
+	tm_printf("mtval  : %08x\n", mtval);
+
 	while (1);
 }
 

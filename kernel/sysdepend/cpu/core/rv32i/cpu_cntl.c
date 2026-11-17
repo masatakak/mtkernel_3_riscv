@@ -28,6 +28,98 @@ Noinit(EXPORT UB knl_tmp_stack[TMP_STACK_SIZE]);
 /* Task-independent (ISR) nesting counter */
 EXPORT W knl_taskindp = 0;
 
+#if USE_DBGSPT
+/* -------------------------------------------------------------------- */
+/*
+ * Task dispatch hook (td_hok_dsp)
+ *
+ *   void exec( ID tskid );                 task starts running
+ *   void stop( ID tskid, UINT tskstat );   task stops running
+ *
+ * (micro T-Kernel 3.0 spec; no lsid argument, unlike T-Kernel 2.0.)
+ * tskstat is the stopping task's new state: TTS_RDY when preempted,
+ * TTS_WAI, TTS_SUS, TTS_WAS, TTS_DMT, or 0 (non-existent, tk_exd_tsk).
+ *
+ * Call sites: dispatch.S (knl_dispatch_saved -> stop, dispatch_switch ->
+ * exec), reset_hdl.S (inline switch in _timer_entry_saved/_ext_entry_saved
+ * -> stop + exec) and knl_force_dispatch() below (stop for an exiting task).
+ * The hooks run with interrupts disabled (MIE=0), on the stack of the task
+ * being stopped / started, and must not call any system call.
+ */
+EXPORT W  knl_hook_dsp_on = 0;	/* tested by dispatch.S / reset_hdl.S */
+LOCAL  FP knl_hook_execfn = NULL;
+LOCAL  FP knl_hook_stopfn = NULL;
+
+EXPORT void knl_hook_dsp_stop( TCB *tcb )
+{
+	if ( knl_hook_stopfn != NULL ) {
+		((void (*)(ID, UINT))knl_hook_stopfn)(
+				tcb->tskid, (UINT)tcb->state << 1);
+	}
+}
+
+EXPORT void knl_hook_dsp_exec( TCB *tcb )
+{
+	if ( knl_hook_execfn != NULL ) {
+		((void (*)(ID))knl_hook_execfn)(tcb->tskid);
+	}
+}
+
+/*
+ * Set (hdsp != NULL) or cancel (hdsp == NULL) the task dispatch hook
+ */
+SYSCALL ER td_hok_dsp( CONST TD_HDSP *hdsp )
+{
+	BEGIN_DISABLE_INTERRUPT;
+	if ( hdsp == NULL ) {
+		knl_hook_dsp_on = 0;
+		knl_hook_execfn = NULL;
+		knl_hook_stopfn = NULL;
+	} else {
+		knl_hook_execfn = hdsp->exec;
+		knl_hook_stopfn = hdsp->stop;
+		knl_hook_dsp_on = 1;
+	}
+	END_DISABLE_INTERRUPT;
+
+	return E_OK;
+}
+
+/* -------------------------------------------------------------------- */
+/*
+ * System call hook (td_hok_svc)
+ *
+ *   void *enter( FN fncd, TD_CALINF *calinf, ... );   before the call
+ *   void leave( FN fncd, INT ret, void *exinf );        after the call
+ *
+ * fncd is TFN_xxx (sys/svc/tkfncd.h); "..." are the call's arguments.
+ * enter's return value is passed to leave as exinf.
+ * The hooks are called by the wrappers in svc_hook.S, which read the
+ * two pointers below. Only tk_xxx calls are hooked, not td_xxx.
+ */
+EXPORT FP knl_hook_svc_enterfn = NULL;	/* read by svc_hook.S */
+EXPORT FP knl_hook_svc_leavefn = NULL;
+
+/*
+ * Set (hsvc != NULL) or cancel (hsvc == NULL) the system call hook
+ */
+SYSCALL ER td_hok_svc( CONST TD_HSVC *hsvc )
+{
+	BEGIN_DISABLE_INTERRUPT;
+	if ( hsvc == NULL ) {
+		knl_hook_svc_enterfn = NULL;
+		knl_hook_svc_leavefn = NULL;
+	} else {
+		/* leave first: a wrapper that sees enter set also sees leave */
+		knl_hook_svc_leavefn = hsvc->leave;
+		knl_hook_svc_enterfn = hsvc->enter;
+	}
+	END_DISABLE_INTERRUPT;
+
+	return E_OK;
+}
+#endif /* USE_DBGSPT */
+
 /* -------------------------------------------------------------------- */
 /*
  * Set task register contents (tk_set_reg)
@@ -132,6 +224,13 @@ EXPORT void knl_dispatch(void)
  */
 EXPORT void knl_force_dispatch(void)
 {
+#if USE_DBGSPT
+	/* tk_ext_tsk / tk_exd_tsk: the dispatcher never sees the exiting
+	 * task (ctxtsk is cleared below), so report its stop here. */
+	if ( knl_hook_dsp_on && knl_ctxtsk != NULL ) {
+		knl_hook_dsp_stop(knl_ctxtsk);
+	}
+#endif
 	knl_dispatch_disabled = DDS_DISABLE_IMPLICIT;
 	knl_ctxtsk = NULL;
 #ifdef IOTE_SWC1

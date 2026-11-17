@@ -4,8 +4,9 @@
  *
  *    Linker script: SWC1 RV32I  (cs0-only, unified memory)
  *
- *    All sections live in the single cs0 QSPI PSRAM (0x00000000, 16 MB).
+ *    All loaded sections live in the single cs0 QSPI PSRAM (0x00000000, 16 MB).
  *    LMA == VMA for every section, so no ROM→RAM copy is needed at startup.
+ *    The trace log table (.trace_log, NOLOAD) sits in the 2nd PSRAM.
  *
  *    Layout:
  *      0x01000000  .boot_entry   "j _start"
@@ -14,6 +15,7 @@
  *                  .bss          (zero-init, NOLOAD)
  *                  stack (64 KB)
  *                  _end          (heap base, used by knl_startup_hw)
+ *      0x02000000  .trace_log    trace log table (trace/trace_log.c)
  *----------------------------------------------------------------------
  */
 
@@ -22,7 +24,8 @@ ENTRY(_start)
 
 MEMORY
 {
-    MEM (rwx) : ORIGIN = 0x01000000, LENGTH = 1M
+    MEM   (rwx) : ORIGIN = 0x01000000, LENGTH = 1M
+    TRACE (rw)  : ORIGIN = 0x02000000, LENGTH = 64K    /* 2nd PSRAM */
 }
 
 /*
@@ -74,6 +77,8 @@ SECTIONS
     {
         *(.rodata)
         *(.rodata.*)
+        *(.srodata)
+        *(.srodata.*)
         *(.gnu.linkonce.r.*)
     } > MEM :rodata
 
@@ -89,6 +94,8 @@ SECTIONS
         *(.data_vector)         /* dynamic interrupt vector table */
         *(.data)
         *(.data.*)
+        *(.sdata)
+        *(.sdata.*)
         *(.gnu.linkonce.d.*)
         _data_end = .;
     } > MEM :data
@@ -104,6 +111,9 @@ SECTIONS
     .bss (NOLOAD) :
     {
         _bss_start = .;
+        *(.sbss)
+        *(.sbss.*)
+        *(.scommon)
         *(.bss)
         *(.bss.*)
         *(COMMON)
@@ -121,4 +131,15 @@ SECTIONS
 
     /* Heap / kernel work area starts here */
     _end = .;
+
+    /* Trace log table in the 2nd PSRAM. NOLOAD keeps it out of the .bin/.hex
+     * (a loaded section here would pad the image by 16 MB), and it is outside
+     * _bss_start.._bss_end, so startup does not clear it: trace_log_start()
+     * does. Overflowing TRACE is a link error. */
+    .trace_log (NOLOAD) :
+    {
+        _trace_log_area_start = .;
+        KEEP(*(.trace_log))
+        _trace_log_area_end = .;
+    } > TRACE :NONE
 }

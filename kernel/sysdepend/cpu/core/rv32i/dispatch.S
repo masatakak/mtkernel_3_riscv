@@ -313,6 +313,16 @@ knl_dispatch_saved:
     sw      sp, TCB_tskctxb + CTXB_ssp(t1)  /* TCB[ctxtsk].ssp = sp */
     sw      zero, 0(t0)                /* ctxtsk = NULL */
 
+#if USE_DBGSPT
+    /* td_hok_dsp stop hook (cpu_cntl.c). Runs on the old task's stack,
+     * below its saved frame; all registers are already saved. */
+    la      t0, knl_hook_dsp_on
+    lw      t0, 0(t0)
+    beqz    t0, dispatch_no_task
+    mv      a0, t1                     /* a0 = old TCB */
+    call    knl_hook_dsp_stop
+#endif
+
 /* ================================================================
  * [E] テンポラリスタックへ切り替え
  *     ARM: "ldr sp, =(knl_tmp_stack + TMP_STACK_SIZE)" 相当
@@ -376,6 +386,18 @@ dispatch_switch:
     /* 新タスクのスタックポインタを TCB から復元
      *   ARM: "ldr sp, [r8, #TCB_tskctxb + CTXB_ssp]" 相当 */
     lw      sp, TCB_tskctxb + CTXB_ssp(t1)
+
+#if USE_DBGSPT
+    /* td_hok_dsp exec hook (cpu_cntl.c). Runs on the new task's stack,
+     * below its saved frame (not on the 256-byte knl_tmp_stack); MIE=0.
+     * Nothing below depends on the t/a registers it clobbers. */
+    la      t0, knl_hook_dsp_on
+    lw      t0, 0(t0)
+    beqz    t0, 1f
+    mv      a0, t1                     /* a0 = new TCB */
+    call    knl_hook_dsp_exec
+1:
+#endif
 
 /* ================================================================
  * [H] 新タスクのコンテキストを復元して復帰

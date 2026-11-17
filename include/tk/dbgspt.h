@@ -32,6 +32,9 @@ extern "C" {
 #define DBGSPT_SYSDEP()		DBGSPT_PATH(sysdepend/TARGET_DIR/dbgspt.h)
 #include DBGSPT_SYSDEP()
 
+/* Function codes (fncd) passed to the td_hok_svc hooks */
+#include <sys/svc/tkfncd.h>
+
 /*
  * Object name information		td_ref_dsname, td_set_dsname
  */
